@@ -1,0 +1,170 @@
+[
+  {
+    "id": "q1",
+    "query": "What counts as an unfair act under UDAAP?",
+    "type": "direct",
+    "relevant": [
+      3,
+      4
+    ],
+    "anchors": {
+      "3": "Act is that an act or practice is unfair when: (1) It causes",
+      "4": "; 1026(b) of the Act.CFPB Consumer Laws and Regulations UDAA"
+    },
+    "note": ""
+  },
+  {
+    "id": "q2",
+    "query": "How does UDAAP define an abusive practice?",
+    "type": "direct",
+    "relevant": [
+      33,
+      34
+    ],
+    "anchors": {
+      "33": "which has since been recodified as 12 CFR 1026.24. CFPB Cons",
+      "34": "a consumer financial product or service; or o The reasonable"
+    },
+    "note": ""
+  },
+  {
+    "id": "q3",
+    "query": "Can we hide fees in the fine print?",
+    "type": "vague",
+    "relevant": [
+      19,
+      27,
+      53
+    ],
+    "anchors": {
+      "19": "or deceptive. A representation may be an express or implied ",
+      "27": "les for \u201c$0 down\u201d when advertising a monthly lease payment. ",
+      "53": "to key terms, including limitations and conditions, that are"
+    },
+    "note": ""
+  },
+  {
+    "id": "q4",
+    "query": "Is it okay to pressure customers into signing up quickly?",
+    "type": "vague",
+    "relevant": [
+      33
+    ],
+    "anchors": {
+      "33": "which has since been recodified as 12 CFR 1026.24. CFPB Cons"
+    },
+    "note": "weak, inferred label; kept as a documented hard case; report metrics with and without"
+  },
+  {
+    "id": "q5",
+    "query": "What makes a disclosure misleading to a reasonable consumer?",
+    "type": "mismatch",
+    "relevant": [
+      18,
+      22
+    ],
+    "anchors": {
+      "18": "sentation, omission, act, or practice is reasonable under th",
+      "22": "ce is misleading, one also must consider whether the consume"
+    },
+    "note": ""
+  },
+  {
+    "id": "q6",
+    "query": "What is the minimum credit score for a mortgage?",
+    "type": "out_of_scope",
+    "relevant": [],
+    "anchors": {},
+    "note": ""
+  },
+  {
+    "id": "q7",
+    "query": "Can we advertise \"$0 down\" without showing the other costs?",
+    "type": "vague",
+    "relevant": [
+      27,
+      28
+    ],
+    "anchors": {
+      "27": "les for \u201c$0 down\u201d when advertising a monthly lease payment. ",
+      "28": "mislead . The television advertisements featured prominent s"
+    },
+    "note": "chunk 26 excluded: case setup only"
+  },
+  {
+    "id": "q8",
+    "query": "Does it matter that our ad is aimed at elderly customers?",
+    "type": "vague",
+    "relevant": [
+      22
+    ],
+    "anchors": {
+      "22": "ce is misleading, one also must consider whether the consume"
+    },
+    "note": ""
+  },
+  {
+    "id": "q9",
+    "query": "What is the FTC four Ps test?",
+    "type": "direct",
+    "relevant": [
+      20,
+      21
+    ],
+    "anchors": {
+      "20": "bsequent truthful disclosures. Acts or practices that may be",
+      "21": ".htm. Examiners should be informed by the FTC\u2019s standard for"
+    },
+    "note": ""
+  },
+  {
+    "id": "q10",
+    "query": "What should an examiner check in our marketing materials?",
+    "type": "direct",
+    "relevant": [
+      51,
+      52,
+      53
+    ],
+    "anchors": {
+      "51": "ination procedures, procedural weaknesses, or other UDAAP ri",
+      "52": "representations are factually based. b. All materials descri",
+      "53": "to key terms, including limitations and conditions, that are"
+    },
+    "note": "chunks 43 (document request list) and 47 (entity's own ad review) excluded"
+  },
+  {
+    "id": "q11",
+    "query": "Is a statement okay if it is technically true but leaves customers with the wrong idea?",
+    "type": "vague",
+    "relevant": [
+      18,
+      19
+    ],
+    "anchors": {
+      "18": "sentation, omission, act, or practice is reasonable under th",
+      "19": "or deceptive. A representation may be an express or implied "
+    },
+    "note": "chunk 18 labeled from a snippet, not the full text"
+  },
+  {
+    "id": "q12",
+    "query": "Is it okay to take advantage of customers who don't understand the product?",
+    "type": "vague",
+    "relevant": [
+      33
+    ],
+    "anchors": {
+      "33": "which has since been recodified as 12 CFR 1026.24. CFPB Cons"
+    },
+    "note": "replaces q4 as a version the document answers directly"
+  },
+  {
+    "id": "q13",
+    "query": "What is the maximum interest rate a lender can charge?",
+    "type": "out_of_scope",
+    "relevant": [],
+    "anchors": {},
+    "note": ""
+  }
+]
