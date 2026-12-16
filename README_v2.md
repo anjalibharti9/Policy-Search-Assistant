@@ -15,7 +15,8 @@ CFPB UDAAP RAG bot. This file covers the v2 work (Step 7) up to the four-way com
 | 7A.4 HyDE | Done: 6 passages generated and cached in `hyde_cache.json`. HyDE alone MRR 0.567; original + HyDE MRR 0.800 but with narrow margins. q4 still a miss. See section 5b |
 | 7A.5 Extended eval set | Done: 13 queries (11 labeled, 2 out of scope) in `eval_set_v2.json`; q7-q13 labeled before any method was run. See section 5c |
 | 7A.6 Four-way comparison on 11 queries | Done: Recall@10 rises from 0.742 (baseline) to 0.88-0.92 with fusion or HyDE; no method improves Hit@5; original + HyDE leads MRR@5 (0.818) but by narrow margins. See section 5d |
-| Next | Wrap `generate_hyde` so it reads the cache first, add answer generation to v2, then 7B reranking on the baseline and original + HyDE pools |
+| 7A.7 Cache-first HyDE helper | Done: `get_hyde(question)` reads `hyde_cache` first and calls the API only on a miss; checked on all 13 queries with no API calls |
+| Next | Add answer generation to v2, then 7B reranking on the baseline and original + HyDE pools |
 
 ## 2. Step 7 plan and decisions
 
@@ -274,7 +275,7 @@ from each pool and compare. Chunk 0 outranking the precise chunks on q1 and q2 a
 | 9 | `AttributeError: 'dict' object has no attribute 'GenerateContentConfig'` | A comparison cell created a dict named `types`, which overwrote `from google.genai import types`. Every later call that builds a Gemini config then failed | Rename the dict (`qtype`), re-import `types`. Never reuse the name of an imported module as a variable |
 | 10 | The 11-query comparison did not reproduce the section 5b numbers (original + HyDE MRR 0.667 instead of 0.800 on q1-q5) | `generate_hyde()` has no cache check inside it: it calls Gemini every time. The comparison cell assumed a cache hit, so it generated 13 fresh passages at temperature 0.3, and those also added 13 throwaway embeddings to `search_cache.json` | A reproduction check on q1-q5 caught it. The comparison now reads `hyde_cache[q]` and `variant_cache[q]` directly and never calls an LLM. The 13 throwaway entries were pruned (78 to 65 entries; the 30 committed entries were verified unchanged) |
 
-**Lessons:** a per-day quota cannot be fixed by waiting and retrying, so read the full error message first; it names the exact quota. Cache every LLM output to disk. Keep model names in one place, because they get retired. A function that looks cached may not be: check whether the cache check is inside the function or only in the cell that calls it (#10). Before trusting a new comparison cell, re-score a subset whose numbers are already known (the reproduction check on q1-q5 caught #10). Never name a variable after an imported module (#9). HyDE at temperature 0.3 is not repeatable: two samples gave different ranks for the same query (q1 and q5), so the cached passages are the fixed experiment. Planned fix: wrap `generate_hyde` so it reads `hyde_cache` first and only calls the API on a miss.
+**Lessons:** a per-day quota cannot be fixed by waiting and retrying, so read the full error message first; it names the exact quota. Cache every LLM output to disk. Keep model names in one place, because they get retired. A function that looks cached may not be: check whether the cache check is inside the function or only in the cell that calls it (#10). Before trusting a new comparison cell, re-score a subset whose numbers are already known (the reproduction check on q1-q5 caught #10). Never name a variable after an imported module (#9). HyDE at temperature 0.3 is not repeatable: two samples gave different ranks for the same query (q1 and q5), so the cached passages are the fixed experiment. Fix: `get_hyde(question)` reads `hyde_cache` first and calls the API only on a miss; use it instead of `generate_hyde` in new code. `generate_hyde` itself is unchanged and still always calls the API.
 
 ## 7. Findings and pushbacks along the way
 
@@ -300,18 +301,18 @@ from each pool and compare. Chunk 0 outranking the precise chunks on q1 and q2 a
 9. HyDE retrieval + four-way comparison (baseline, multi-query, HyDE, original + HyDE): side-by-side top 5, metrics table, q6 score check; uses `search_cache.json`, no generate_content calls
 10. Keyword labeling aid and label verification, then the extended eval cell (`records` with 13 dicts, `NEW` for q7-q13, saves `eval_set_v2.json`, updates `LABELS`)
 11. Generation of variants and HyDE passages for q7-q13 (cache-checked; no calls when cached)
+11b. Cache-first HyDE helper `get_hyde(question)`, with a check that all 13 queries return their stored passage (no API calls)
 12. Four-way comparison on all labeled queries, cache-only: reads `hyde_cache` and `variant_cache` directly, never calls an LLM. Starts with a reproduction check on q1-q5. Needs `records`, `cached_search`, `hyde_cache`, `variant_cache`
 
 Run the notebook top to bottom after any restart. A clean Run All makes no Gemini calls when the caches are complete. It rewrites `query_variants.json` with different formatting only (no content change); restore it with `git restore` before committing.
 
 ## 9. Next actions
 
-1. Wrap `generate_hyde` so it reads `hyde_cache` first and calls the API only on a miss (section 6, #10).
-2. Add answer generation (`system_instruction_rag`, `generate_rag_response`) to v2. It must be present before 7D.
-3. 7B reranking: rerank the top 10 from the baseline and original + HyDE pools and compare. Chunk 0 outranking the precise chunks (q1, q2) and chunk 33 missing the top 5 (q4, q12) are the cases to watch. Decide on billing before this step (section 10).
-4. Then 7C pgvector (no re-chunking in the same step), 7D FastAPI, 7E README with before/after numbers, 7F Corrective RAG.
+1. Add answer generation (`system_instruction_rag`, `generate_rag_response`) to v2. It must be present before 7D. Use `get_hyde`, not `generate_hyde`, anywhere the pipeline needs a HyDE passage.
+2. 7B reranking: rerank the top 10 from the baseline and original + HyDE pools and compare. Chunk 0 outranking the precise chunks (q1, q2) and chunk 33 missing the top 5 (q4, q12) are the cases to watch. Decide on billing before this step (section 10).
+3. Then 7C pgvector (no re-chunking in the same step), 7D FastAPI, 7E README with before/after numbers, 7F Corrective RAG.
 
-**Done since the last version:** extended eval set (q7-q13) and the four-way comparison on 11 labeled queries (sections 5c and 5d).
+**Done since the last version:** the cache-first `get_hyde` helper (section 6, #10).
 
 ## 10. Open decisions
 
@@ -329,6 +330,7 @@ Run the notebook top to bottom after any restart. A clean Run All makes no Gemin
 - Errors table: added #8 (`call_with_retry` NameError), #9 (`types` shadowed by a dict) and #10 (`generate_hyde` has no cache check; fresh passages and throwaway embeddings). Extended the lessons line.
 - Pruned 13 throwaway embeddings from `search_cache.json` (78 to 65 entries) and verified the 30 committed entries were unchanged.
 - Proposed carrying baseline and original + HyDE into 7B (to be tested). Updated the intro and sections 1, 7, 8, 9 and 10.
+- Added the cache-first `get_hyde(question)` helper to the notebook (section 8, item 11b), which closes the `generate_hyde` no-cache issue from error #10. Updated sections 1, 6, 8 and 9 to match.
 
 **v2.3**
 
