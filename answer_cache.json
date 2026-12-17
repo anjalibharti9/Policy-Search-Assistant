@@ -1,0 +1,5 @@
+{
+  "gemini-3.5-flash-lite|[0, 3, 8]|What counts as an unfair act under UDAAP?": "Policy Area: UDAAP Compliance and Consumer Protection\nAnswer: Under the Dodd-Frank Act, an act or practice is considered unfair when: (1) it causes or is likely to cause substantial injury to consumers; (2) the injury is not reasonably avoidable by consumers; and (3) the injury is not outweighed by countervailing benefits to consumers.\nSource: [Chunk 3, Chunk 8] - \"(1) It causes or is likely to cause substantial injury to consumers; (2) The injury is not reasonably avoidable by consumers;\" and \"\u2022 The injury must not be outweighed by countervailing benefits to consum\"\nConfidence: High",
+  "gemini-3.5-flash-lite|[30, 56, 31]|What is the minimum credit score for a mortgage?": "Policy Area: Not applicable\nAnswer: This information is not available in the provided document.\nSource: None\nConfidence: Not applicable",
+  "gemini-3.5-flash-lite|[32, 56, 31]|What is the maximum interest rate a lender can charge?": "Policy Area: Not applicable\nAnswer: This information is not available in the provided document.\nSource: None\nConfidence: Not applicable"
+}
