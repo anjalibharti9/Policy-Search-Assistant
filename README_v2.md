@@ -1,6 +1,6 @@
 # Policy Search Assistant v2 (Advanced RAG): Step 7 Build Log
 
-CFPB UDAAP RAG bot. This file covers the v2 work (Step 7) up to the four-way comparison of multi-query and HyDE on an 11-query eval set (7A.6): the plan, decisions, evaluation results, errors, fixes and open questions. The original v1 (Steps 1-6) is preserved under the git tag `v1-faiss`.
+CFPB UDAAP RAG bot. This file covers the v2 work (Step 7) up to the four-way comparison of multi-query and HyDE on an 11-query eval set (7A.6) and the v2 answer-generation step (7B-pre): the plan, decisions, evaluation results, errors, fixes and open questions. The original v1 (Steps 1-6) is preserved under the git tag `v1-faiss`.
 
 ## 1. Where things stand
 
@@ -16,7 +16,9 @@ CFPB UDAAP RAG bot. This file covers the v2 work (Step 7) up to the four-way com
 | 7A.5 Extended eval set | Done: 13 queries (11 labeled, 2 out of scope) in `eval_set_v2.json`; q7-q13 labeled before any method was run. See section 5c |
 | 7A.6 Four-way comparison on 11 queries | Done: Recall@10 rises from 0.742 (baseline) to 0.88-0.92 with fusion or HyDE; no method improves Hit@5; original + HyDE leads MRR@5 (0.818) but by narrow margins. See section 5d |
 | 7A.7 Cache-first HyDE helper | Done: `get_hyde(question)` reads `hyde_cache` first and calls the API only on a miss; checked on all 13 queries with no API calls |
-| Next | Add answer generation to v2, then 7B reranking on the baseline and original + HyDE pools |
+| 7B-pre Answer generation | Done: `generate_answer` is cache-first (key = model + chunk IDs + query), cites chunk IDs in `Source:`, uses `gemini-3.5-flash-lite`. Refusal rule tested on q6 and q13. See section 5e |
+| 7B-pre Answer batch | Done: 24 answers cached in `answer_cache.json` (baseline and original + HyDE pools, 11 labeled queries, plus q6 and q13). Quotes checked against the chunks; q3, q8 and q10 scored by hand. See section 5e |
+| Next | 7B reranking on the baseline and original + HyDE pools (decide first how the reranker is called, and the billing question) |
 
 ## 2. Step 7 plan and decisions
 
@@ -36,7 +38,7 @@ CFPB UDAAP RAG bot. This file covers the v2 work (Step 7) up to the four-way com
 - Semantic / parent-document chunking, Graph RAG and Agentic RAG from the earlier six-item roadmap are not in the production list. If chunking is wanted, do it as its own step, not inside the 7C migration, otherwise chunk IDs change and the "scores match" check proves nothing.
 - README plan: keep `README.md` untouched during Step 7. At 7E, either `git mv README.md README_v1_faiss.md` and make the new README the landing page, or keep `README.md` permanently. Decide then.
 - The v2 notebook is standalone: it copies the v1 setup cells (load, chunk, embed, FAISS, `search_policy`) and rebuilds the index in memory each run. The chat-session and save-to-disk cells were left out so v2 cannot overwrite v1's saved files.
-- Answer generation (`system_instruction_rag`, `generate_rag_response()`) is not in v2 yet. It is added at the end of 7A and must be present before 7D.
+- Answer generation is now in v2 (7B-pre, section 5e): `generate_answer` with `system_instruction_rag_v2` replaces the v1 `generate_rag_response`. It must be kept before 7D, which will return its chunk-ID citations as sources.
 
 ## 3. Why FAISS (and not ChromaDB)
 
@@ -260,6 +262,37 @@ from the 7B grid, and their rows stay in this README. Reason: a reranker can onl
 original + HyDE has the better pool (Recall@10 0.909 vs 0.742). That is a prediction for 7B to test: rerank the top 10
 from each pool and compare. Chunk 0 outranking the precise chunks on q1 and q2 and chunk 33 never reaching the top 5 on q4 and q12 are the cases to watch.
 
+## 5e. Answer generation (7B-pre)
+
+**Design**
+
+- `generate_answer(query, chunk_ids=None)` builds a prompt from the top 3 chunks, each labeled `[Chunk N]`, and calls `gemini-3.5-flash-lite` (temperature 0.2, thinking level minimal, max 2048 output tokens). The model name lives in `GEN_MODEL`.
+- The cache check is inside the function, so it cannot repeat the `generate_hyde` mistake (section 6, #10). Cache key = model + chunk IDs + query, saved to `answer_cache.json` after every call. Empty replies are not cached.
+- The v2 system prompt keeps the v1 format (Policy Area / Answer / Source / Confidence), with two changes: `Source` must cite chunk IDs, and "not available" answers must use `Policy Area: Not applicable`, `Source: None`, `Confidence: Not applicable`. In v1, the mortgage question was refused with "Confidence: High".
+- Batch: baseline and original + HyDE top-3 for the 11 labeled queries, plus q6 and q13 = 24 answers. The two pools picked different top-3 sets for all 11 queries, so no call was shared. The batch cell first reproduced the 5d first-relevant ranks for original + HyDE and q1's baseline top-3 `[0, 3, 8]`, then ran 21 live calls paced 5 s apart (12 per minute, under the 15 RPM limit).
+
+**Results**
+
+| Finding | Label |
+|---|---|
+| 24 answers cached; no 429 or `PerDay` errors during the batch | code output |
+| q6 and q13 refuse with `Confidence: Not applicable` and `Source: None` (2 of 2) | code output |
+| q4 and q12 refuse in both pools (4 of 4). Chunk 33 was in none of their top-3 contexts (q12 original + HyDE had chunk 34, not 33) | code output |
+| The q12 refusal is wrong: the document covers it (chunk 33). It is a retrieval miss showing up as a false "not available" | reading, based on the labels |
+| One refusal has a format slip: q12 baseline writes a real Policy Area instead of "Not applicable" | reading |
+| Quote check: 34 quoted pieces tested; 30 found in a cited chunk; 4 flagged and read by eye: q7 (2, the model used single quote marks where the manual has double) and q11 baseline (2, two real sentences joined by a bracket). No invented quote found | code output for the counts; reading for the 4 explanations |
+| Hand marks on 6 answers (q3, q8, q10, both pools), judged only against the chunks each answer was given: q3 baseline overstates an FTC allegation as settled fact; q10 baseline uses chunk 43 (a document-request list, excluded from the labels); q10 original + HyDE joins two separate four-Ps questions; q8 both fine. No answer invents facts | reading (marks written by Claude, confirmed by the author) |
+| Pools show no clear difference in answer quality on q3, q8 and q10 | reading; 3 queries is far too few to conclude |
+| In both pools q10 gets only chunk 52 of the labeled 51-53, so both answers are partial. A retrieval problem for 7B | reading, based on the labels |
+
+**Limits**
+
+- Quoted pieces under 15 characters are never tested.
+- A quote check shows the text exists in a cited chunk. It does not show the answer is correct (q3 baseline has real quotes and an overstated claim).
+- The 18 non-refusal answers were not all read: only 6 were hand-scored.
+- One model, 11 labeled queries, one run. This shows the prompt can refuse and cite, not that it always will.
+- The first quote check missed two quotes in the q10 original + HyDE answer because of a missing closing quote mark (section 6, #11).
+
 ## 6. Errors, causes and fixes
 
 | # | What happened | Cause | Fix |
@@ -274,8 +307,10 @@ from each pool and compare. Chunk 0 outranking the precise chunks on q1 and q2 a
 | 8 | `NameError: call_with_retry is not defined` (happened twice) | Same class as #6: `generate_query_variants` calls `call_with_retry`, and the cell defining it had not run since a kernel restart (it was re-defined in a separate later cell) | Define `call_with_retry` in the helpers cell, before anything that calls `generate_query_variants`; run top to bottom after every restart |
 | 9 | `AttributeError: 'dict' object has no attribute 'GenerateContentConfig'` | A comparison cell created a dict named `types`, which overwrote `from google.genai import types`. Every later call that builds a Gemini config then failed | Rename the dict (`qtype`), re-import `types`. Never reuse the name of an imported module as a variable |
 | 10 | The 11-query comparison did not reproduce the section 5b numbers (original + HyDE MRR 0.667 instead of 0.800 on q1-q5) | `generate_hyde()` has no cache check inside it: it calls Gemini every time. The comparison cell assumed a cache hit, so it generated 13 fresh passages at temperature 0.3, and those also added 13 throwaway embeddings to `search_cache.json` | A reproduction check on q1-q5 caught it. The comparison now reads `hyde_cache[q]` and `variant_cache[q]` directly and never calls an LLM. The 13 throwaway entries were pruned (78 to 65 entries; the 30 committed entries were verified unchanged) |
+| 11 | The first quote check (7B-pre.5) missed 2 quotes in the q10 original + HyDE answer, and showed a junk "quote" `'[Chunk 21],'` | The model left out one closing quote mark in `Source:`. The regex pairs quote marks in order, so every pair after the gap was shifted and the text between two quotes was read as a quote. The "28 of 32 found" tally therefore had a gap | Split quotes at `...`, drop pieces that start with `[Chunk`, and for answers with an odd number of quote marks split at the `[Chunk N]` labels instead (7B-pre.7 and 7B-pre.10). Re-run: the 2 missed quotes were found in cited chunks (34 pieces, 30 found, 4 flagged as quote-mark or bracket differences) |
 
 **Lessons:** a per-day quota cannot be fixed by waiting and retrying, so read the full error message first; it names the exact quota. Cache every LLM output to disk. Keep model names in one place, because they get retired. A function that looks cached may not be: check whether the cache check is inside the function or only in the cell that calls it (#10). Before trusting a new comparison cell, re-score a subset whose numbers are already known (the reproduction check on q1-q5 caught #10). Never name a variable after an imported module (#9). HyDE at temperature 0.3 is not repeatable: two samples gave different ranks for the same query (q1 and q5), so the cached passages are the fixed experiment. Fix: `get_hyde(question)` reads `hyde_cache` first and calls the API only on a miss; use it instead of `generate_hyde` in new code. `generate_hyde` itself is unchanged and still always calls the API.
+A quote check is only as good as its parsing: test it on a made-up answer with a known flaw (a missing quote mark) before trusting its tally (#11).
 
 ## 7. Findings and pushbacks along the way
 
@@ -303,24 +338,46 @@ from each pool and compare. Chunk 0 outranking the precise chunks on q1 and q2 a
 11. Generation of variants and HyDE passages for q7-q13 (cache-checked; no calls when cached)
 11b. Cache-first HyDE helper `get_hyde(question)`, with a check that all 13 queries return their stored passage (no API calls)
 12. Four-way comparison on all labeled queries, cache-only: reads `hyde_cache` and `variant_cache` directly, never calls an LLM. Starts with a reproduction check on q1-q5. Needs `records`, `cached_search`, `hyde_cache`, `variant_cache`
+13. 7B-pre.1: preflight check that the helpers and caches exist and the counts match (no API calls)
+14. 7B-pre.2: `GEN_MODEL`, `TOP_K_CONTEXT`, `system_instruction_rag_v2` and `build_user_prompt` (definitions only; checks q1's chunks are `[0, 3, 8]`)
+15. 7B-pre.3: `generate_answer` (cache-first, `answer_cache.json`); tested on q1, one live call, then a cache hit
+16. 7B-pre.4: out-of-scope answer check on q6 and q13 (2 live calls the first time)
+17. 7B-pre.5: first quote check on `Source:` text, with a self-test
+18. 7B-pre.6: paced batch of answers for the baseline and original + HyDE pools; `DRY_RUN` switch, reproduction check before any call (21 live calls)
+19. 7B-pre.7: stricter quote check (splits at `...`, three-level location, mismatch diagnosis)
+20. 7B-pre.8: prints the zero-quote answers (all 6 were refusals)
+21. 7B-pre.9: prints q3, q8 and q10 answers side by side for hand scoring
+22. 7B-pre.10: quote check that handles an odd number of quote marks
 
-Run the notebook top to bottom after any restart. A clean Run All makes no Gemini calls when the caches are complete. It rewrites `query_variants.json` with different formatting only (no content change); restore it with `git restore` before committing.
+Run the notebook top to bottom after any restart. A clean Run All makes no Gemini calls when the caches (including `answer_cache.json`) are complete. It rewrites `query_variants.json` with different formatting only (no content change); restore it with `git restore` before committing.
 
 ## 9. Next actions
 
-1. Add answer generation (`system_instruction_rag`, `generate_rag_response`) to v2. It must be present before 7D. Use `get_hyde`, not `generate_hyde`, anywhere the pipeline needs a HyDE passage.
-2. 7B reranking: rerank the top 10 from the baseline and original + HyDE pools and compare. Chunk 0 outranking the precise chunks (q1, q2) and chunk 33 missing the top 5 (q4, q12) are the cases to watch. Decide on billing before this step (section 10).
+1. 7B reranking: rerank the top 10 from the baseline and original + HyDE pools and compare. Cases to watch: chunk 0 outranking the precise chunks (q1, q2), chunk 33 missing the top 3 and top 5 (q4, q12), and q10 getting only chunk 52 of the labeled 51-53. Decide first how the reranker is called and settle billing (section 10).
+2. When 7B is scored, re-run answer generation on the reranked top 3 (cache key includes the chunk IDs, so old answers stay valid) and compare with the 24 cached answers. Read only the answers whose top-3 changed.
 3. Then 7C pgvector (no re-chunking in the same step), 7D FastAPI, 7E README with before/after numbers, 7F Corrective RAG.
 
-**Done since the last version:** the cache-first `get_hyde` helper (section 6, #10).
+**Done since the last version:** answer generation in v2 (`generate_answer`, refusal rule, chunk-ID citations), 24 cached answers, quote check, hand scoring of q3, q8 and q10 (section 5e).
 
 ## 10. Open decisions
 
-- Whether to enable billing on the Google project. The free-tier limits for `gemini-3.5-flash-lite` (15 requests per minute, 500 per day, from the AI Studio usage page) cover HyDE and probably answer generation. Reranking and Corrective RAG can make many calls per query, so decide before 7B how the reranker is called (LLM call per query or per candidate, or a local cross-encoder) and check the quota against that call count.
+- Whether to enable billing on the Google project, and how the 7B reranker is called. Free-tier limits for `gemini-3.5-flash-lite` are 15 requests per minute and 500 per day (AI Studio usage page, checked earlier). Hand-calculated call counts for 11 labeled queries x 2 pools: one LLM call per candidate (10 each) = 220 calls, about 15 minutes at 15 per minute; one call per query (rank all 10 in one prompt) = 22 calls; a local cross-encoder = 0 API calls. Answer generation used 24 calls so far.
 - Whether to allow LangGraph for 7F and a LlamaIndex comparison notebook.
 - Which README becomes the landing page at 7E.
 
 ## 11. Changelog
+
+**v2.5**
+
+- Added answer generation to v2 (7B-pre): `generate_answer` is cache-first (key = model + chunk IDs + query, saved to `answer_cache.json`), uses `gemini-3.5-flash-lite` via `GEN_MODEL`, and cites chunk IDs in `Source:`. The v2 system prompt keeps the v1 format; "not available" answers use `Not applicable` for Policy Area and Confidence and `None` for Source.
+- Tested the refusal rule on q6 and q13 (2 of 2 refused, code output). In v1 the mortgage question was refused with "Confidence: High".
+- Ran a paced batch (21 live calls, 5 s apart) for the baseline and original + HyDE pools on the 11 labeled queries: 24 answers cached. A reproduction check on the 5d ranks passed before any call.
+- q4 and q12 refuse in both pools (4 of 4); chunk 33 was in none of their top-3 contexts. The q12 refusal is wrong because the document covers it (retrieval miss, reading).
+- Quote check on `Source:` text: 34 pieces tested, 30 found in a cited chunk, 4 flagged and read by eye (single vs double quote marks in q7; a bracket splice in q11). No invented quote found. Short quotes (under 15 characters) are not tested.
+- Hand-scored q3, q8 and q10 (6 answers): q3 baseline overstates an FTC allegation as settled; q10 baseline uses chunk 43; q10 original + HyDE joins two four-Ps questions; no answer invents facts. Three queries is too few to compare the pools.
+- Errors table: added #11 (a missing closing quote mark shifted the quote pairing, so 2 quotes went untested and the first "28 of 32" tally had a gap). Extended the lessons line.
+- Added section 5e and cell-order items 13-22 (section 8). Updated the intro and sections 1, 2, 6, 8, 9 and 10.
+- Commits: `e8f0305` (answer generation), `0fbc688` (24-answer batch), `e725313` (hand scoring and quote-check fix).
 
 **v2.4**
 
